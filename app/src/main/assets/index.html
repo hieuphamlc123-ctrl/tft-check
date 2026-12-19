@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>TFT Pool Tracker</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d30;--panel2:#1c2940;--line:#2b3b59;--txt:#eef3ff;--muted:#9eacc7;--green:#55d6a0;--orange:#ffbf69;--red:#ff7185}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#111a31,#090d18 65%);color:var(--txt);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:20px 16px 15px;background:#101827ee;border-bottom:1px solid var(--line)}
+h1{font-size:22px;margin:0 0 4px}header p{margin:0;color:var(--muted);font-size:13px}
+main{max-width:760px;margin:auto;padding:14px 14px 40px}.notice{background:#302719;border:1px solid #70552c;color:#ffdda8;padding:12px;border-radius:13px;font-size:13px;line-height:1.45;margin-bottom:14px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.toolbar input,.toolbar select,.field input{background:#0d1424;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:11px;min-width:0}
+.toolbar input{flex:1;min-width:140px}.toolbar select{width:112px}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:12px}.stat b{display:block;font-size:21px}.stat span{font-size:11px;color:var(--muted)}
+.champ{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:9px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}.name{font-weight:700}.cost{font-size:12px;color:var(--orange);margin-left:6px}.remaining{font-weight:800;font-size:18px}
+.sub{font-size:12px;color:var(--muted);margin-top:4px}.meter{height:7px;background:#27334b;border-radius:20px;overflow:hidden;margin:10px 0}.meter i{display:block;height:100%;background:var(--green);border-radius:20px}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.field label{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}.field input{width:100%;padding:9px}
+.actions{display:flex;gap:8px;margin-top:10px}.btn{border:1px solid var(--line);background:var(--panel2);color:var(--txt);padding:9px 12px;border-radius:10px;font-weight:650}.btn.primary{background:#5368d9;border-color:#7184f2}.btn.danger{color:#ff9aaa}
+.empty{text-align:center;color:var(--muted);padding:30px 12px;background:var(--panel);border:1px dashed var(--line);border-radius:14px}
+footer{color:var(--muted);font-size:12px;line-height:1.5;margin-top:18px}
+@media(min-width:600px){.champ{padding:15px}.controls{grid-template-columns:repeat(3,minmax(100px,150px))}}
+</style>
+</head>
+<body>
+<header><h1>♟ TFT Pool Tracker</h1><p>Theo dõi bể tướng · Bản thử nghiệm mobile</p></header>
+<main>
+<div class="notice"><b>Lưu ý về độ chính xác:</b> Bản này chưa tự đọc màn hình TFT. M nhập số bản đang giữ và số bản đã thấy ở đối thủ; công cụ tính phần còn lại từ dữ liệu đó. Chỉ số bể ban đầu cần nhập đúng theo mùa/bản cập nhật.</div>
+<div class="toolbar">
+<input id="search" placeholder="Tìm tướng..." autocomplete="off">
+<select id="cost"><option value="all">Mọi giá</option><option value="1">1 vàng</option><option value="2">2 vàng</option><option value="3">3 vàng</option><option value="4">4 vàng</option><option value="5">5 vàng</option></select>
+<button class="btn primary" id="add">＋ Thêm tướng</button>
+</div>
+<div class="summary">
+<div class="stat"><b id="tracked">0</b><span>Tướng theo dõi</span></div>
+<div class="stat"><b id="copies">0</b><span>Bản còn lại (ước tính)</span></div>
+<div class="stat"><b id="three">0</b><span>Bản cần để lên 3★</span></div>
+</div>
+<div id="list"></div>
+<footer>Dữ liệu được lưu trên trình duyệt của thiết bị này. Mỗi tướng có ô nhập: bể ban đầu, số bản m đang giữ, số bản đã xác nhận ở đối thủ. Hãy tránh tính trùng tướng đã bị loại khỏi trận hoặc các thay đổi bể do cơ chế riêng của mùa.</footer>
+</main>
+<script>
+const key='tft-pool-tracker-v1';
+let items=JSON.parse(localStorage.getItem(key)||'[]');
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem(key,JSON.stringify(items));render()}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){
+ const q=$('search').value.toLowerCase(), c=$('cost').value;
+ const shown=items.filter(x=>x.name.toLowerCase().includes(q)&&(c==='all'||String(x.cost)===c));
+ $('tracked').textContent=items.length;
+ $('copies').textContent=items.reduce((a,x)=>a+Math.max(0,x.pool-x.mine-x.others),0);
+ $('three').textContent=items.reduce((a,x)=>a+Math.max(0,9-x.mine),0);
+ $('list').innerHTML=shown.length?shown.map(x=>{
+  const left=Math.max(0,x.pool-x.mine-x.others),pct=x.pool?Math.max(0,Math.min(100,left/x.pool*100)):0;
+  return `<section class="champ" data-id="${x.id}">
+   <div class="top"><div><span class="name">${esc(x.name)}</span><span class="cost">${x.cost} vàng</span></div><div class="remaining">${left} còn</div></div>
+   <div class="sub">Cần thêm ${Math.max(0,9-x.mine)} bản để đạt 3★ · Đang có ${x.mine}/9</div>
+   <div class="meter"><i style="width:${pct}%"></i></div>
+   <div class="controls">
+    <div class="field"><label>Bể ban đầu</label><input type="number" min="0" data-k="pool" value="${x.pool}"></div>
+    <div class="field"><label>M đang giữ</label><input type="number" min="0" data-k="mine" value="${x.mine}"></div>
+    <div class="field"><label>Đối thủ đang giữ</label><input type="number" min="0" data-k="others" value="${x.others}"></div>
+   </div>
+   <div class="actions"><button class="btn" data-act="mine+">＋ M mua</button><button class="btn" data-act="mine-">－ M bán</button><button class="btn danger" data-act="delete">Xóa</button></div>
+  </section>`;
+ }).join(''):'<div class="empty">Chưa có tướng nào. Bấm “Thêm tướng” để bắt đầu theo dõi.</div>';
+}
+$('list').addEventListener('input',e=>{
+ const k=e.target.dataset.k;if(!k)return;
+ const card=e.target.closest('[data-id]'),x=items.find(z=>z.id===card.dataset.id);if(!x)return;
+ x[k]=Math.max(0,Number(e.target.value)||0);localStorage.setItem(key,JSON.stringify(items));
+ const left=Math.max(0,x.pool-x.mine-x.others);card.querySelector('.remaining').textContent=left+' còn';
+ card.querySelector('.sub').textContent=`Cần thêm ${Math.max(0,9-x.mine)} bản để đạt 3★ · Đang có ${x.mine}/9`;
+ card.querySelector('.meter i').style.width=(x.pool?Math.max(0,Math.min(100,left/x.pool*100)):0)+'%';
+ $('copies').textContent=items.reduce((a,z)=>a+Math.max(0,z.pool-z.mine-z.others),0);
+ $('three').textContent=items.reduce((a,z)=>a+Math.max(0,9-z.mine),0);
+});
+$('list').addEventListener('click',e=>{
+ const b=e.target.closest('button[data-act]');if(!b)return;
+ const card=b.closest('[data-id]'),x=items.find(z=>z.id===card.dataset.id);if(!x)return;
+ if(b.dataset.act==='delete')items=items.filter(z=>z.id!==x.id);
+ if(b.dataset.act==='mine+')x.mine=Math.min(x.pool,x.mine+1);
+ if(b.dataset.act==='mine-')x.mine=Math.max(0,x.mine-1);
+ save();
+});
+$('add').onclick=()=>{
+ const name=prompt('Tên tướng muốn theo dõi:');if(!name||!name.trim())return;
+ const cost=Math.max(1,Math.min(5,Number(prompt('Giá vàng của tướng (1–5):','1'))||1));
+ const pool=Math.max(0,Number(prompt('Số bản ban đầu trong bể (theo mùa):','22'))||0);
+ items.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),name:name.trim(),cost,pool,mine:0,others:0});save();
+};
+$('search').oninput=render;$('cost').onchange=render;render();
+</script>
+</body></html>
